@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Pi Dock</title>
+<style>
+  :root {
+    --bg: #0e1014;
+    --panel: #171a21;
+    --panel-2: #1f232c;
+    --line: #2a2f3a;
+    --text: #e9ecf1;
+    --muted: #8b93a3;
+    --accent: #7fb2ff;
+    --accent-bg: #1c2d48;
+    --ok: #4ade80;
+    --warn: #fbbf24;
+    --bad: #f87171;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; touch-action: manipulation; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    user-select: none; overflow: hidden; cursor: none; }
+  body { display: flex; flex-direction: column; }
+
+  header { display: flex; align-items: center; gap: 10px; padding: 8px 14px; height: 48px;
+    border-bottom: 1px solid var(--line); flex: none; }
+  #status { width: 12px; height: 12px; border-radius: 50%; background: var(--warn); flex: none; }
+  #status.ok { background: var(--ok); }
+  #status.bad { background: var(--bad); }
+  #macs { display: flex; gap: 6px; overflow-x: auto; }
+  .mac { border: 1px solid var(--line); background: var(--panel); color: var(--text);
+    border-radius: 999px; padding: 6px 14px; font-size: 14px; white-space: nowrap; }
+  .mac.sel { background: var(--accent-bg); border-color: var(--accent); }
+  #title { font-weight: 600; font-size: 15px; white-space: nowrap; }
+  #clock { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 15px; }
+
+  #banner { display: none; padding: 10px 14px; font-size: 14px; background: #2a2412; color: #f5d98b;
+    border-bottom: 1px solid #3d3415; flex: none; }
+  #banner.show { display: block; }
+
+  .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em;
+    padding: 10px 14px 6px; flex: none; }
+
+  #apps { display: flex; gap: 8px; overflow-x: auto; padding: 2px 14px 10px; flex: none;
+    scrollbar-width: none; }
+  #apps::-webkit-scrollbar, #tabs::-webkit-scrollbar { display: none; }
+  .app { flex: none; width: 86px; padding: 8px 4px 6px; border-radius: 14px; border: 1px solid transparent;
+    background: var(--panel); display: flex; flex-direction: column; align-items: center; gap: 6px;
+    transition: transform .08s ease, background .15s ease; }
+  .app img, .app .letter { width: 52px; height: 52px; border-radius: 12px; }
+  .app .name { font-size: 12px; max-width: 78px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app.active { background: var(--accent-bg); border-color: var(--accent); }
+
+  .letter { display: grid; place-items: center; font-weight: 700; font-size: 22px; color: #0e1014; flex: none; }
+
+  #tabs { flex: 1; overflow-y: auto; padding: 0 14px 14px; scrollbar-width: none; }
+  .win { color: var(--muted); font-size: 12px; padding: 10px 2px 6px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+  .tab { display: flex; align-items: center; gap: 10px; padding: 10px 12px; min-height: 64px;
+    background: var(--panel); border: 1px solid transparent; border-radius: 12px; text-align: left;
+    transition: transform .08s ease, background .15s ease; }
+  .tab .letter { width: 36px; height: 36px; border-radius: 9px; font-size: 16px; }
+  .tab .txt { min-width: 0; flex: 1; }
+  .tab .t { font-size: 14px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+  .tab .d { font-size: 11px; color: var(--muted); margin-top: 3px; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  .tab.active { background: var(--accent-bg); border-color: var(--accent); }
+
+  /* The page handles all drag-scrolling itself (see dragScroll) */
+  #apps, #apps *, #tabs, #tabs * { touch-action: none; }
+  .app:active, .tab:active, .mac:active { transform: scale(.96); background: var(--panel-2); }
+  .empty { color: var(--muted); font-size: 14px; padding: 18px 2px; }
+  button { font: inherit; color: inherit; border: none; cursor: none; }
+  .app.dim img, .app.dim .letter { opacity: .4; }
+
+  /* Long-press menu */
+  #sheet { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none;
+    align-items: center; justify-content: center; z-index: 10; }
+  #sheet.show { display: flex; }
+  .menu { width: min(560px, 92vw); background: var(--panel); border: 1px solid var(--line);
+    border-radius: 18px; padding: 16px; }
+  .menu .mt { font-size: 16px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical; overflow: hidden; }
+  .menu .ms { font-size: 12px; color: var(--muted); margin: 4px 0 12px; }
+  .menu .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .menu .opt { min-height: 54px; border-radius: 12px; background: var(--panel-2); font-size: 15px;
+    padding: 8px 10px; transition: transform .08s ease; }
+  .menu .opt:active { transform: scale(.97); }
+  .menu .opt.danger { color: var(--bad); }
+  .menu .opt.armed { background: #3b1a1a; color: #fecaca; }
+  .menu .opt:disabled { opacity: .35; }
+  .menu .cancel { width: 100%; margin-top: 10px; min-height: 48px; border-radius: 12px;
+    background: transparent; border: 1px solid var(--line); color: var(--muted); }
+
+  #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 11;
+    background: #263244; color: var(--text); padding: 10px 16px; border-radius: 999px; font-size: 14px;
+    opacity: 0; transition: opacity .2s ease; pointer-events: none; }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <div id="status" title="Tap to reload"></div>
+  <div id="macs"></div>
+  <div id="clock"></div>
+  <div id="ver" style="color:var(--muted);font-size:11px;">v1.0</div>
+</header>
+<div id="banner"></div>
+<div class="label">Apps</div>
+<div id="apps"></div>
+<div class="label">Browser tabs</div>
+<div id="tabs"></div>
+<div id="sheet"><div class="menu"><div class="mt"></div><div class="ms"></div><div class="opts"></div>
+  <button class="cancel">Cancel</button></div></div>
+<div id="toast"></div>
+
+<script src="config.js"></script>
+<script>
+(function () {
+  var MACS = window.DOCK_MACS || [];
+  var macIdx = Number(localStorage.getItem('macIdx') || 0);
+  if (!MACS[macIdx]) macIdx = 0;
+  var base = null, lastJson = '', timer = null;
+  var holdUntil = 0; // after a tap, keep its highlight steady until the Mac catches up
+
+  // Screen power: switch the Pi's screen off once the Mac has been unreachable for a
+  // while (asleep, lid closed, or off), and back on as soon as it answers again.
+  var SCREEN_OFF_AFTER = 20000, TOUCH_WAKE_FOR = 30000;
+  var lastOkAt = Date.now(), screenOff = false, wakeUntil = 0;
+  function screen(on) {
+    screenOff = !on;
+    fetch('/screen?on=' + (on ? 1 : 0), { method: 'POST' }).catch(function () {});
+  }
+  function macReachable() {
+    lastOkAt = Date.now();
+    if (screenOff) screen(true);
+  }
+  function macUnreachable() {
+    var now = Date.now();
+    if (!screenOff && now - lastOkAt > SCREEN_OFF_AFTER && now > wakeUntil) screen(false);
+  }
+  // Touching the dark screen wakes it for a bit
+  // (that first touch only wakes the screen; it doesn't also tap whatever is underneath)
+  var swallowClick = false;
+  document.addEventListener('pointerdown', function (e) {
+    if (!screenOff) return;
+    wakeUntil = Date.now() + TOUCH_WAKE_FOR;
+    screen(true);
+    swallowClick = true;
+    e.stopPropagation();
+  }, true);
+  document.addEventListener('click', function (e) {
+    if (swallowClick) { swallowClick = false; e.stopPropagation(); e.preventDefault(); }
+  }, true);
+
+  var el = function (id) { return document.getElementById(id); };
+
+  function make(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function hue(s) {
+    var h = 0;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
+    return h;
+  }
+
+  function letter(label, key) {
+    var d = make('div', 'letter', (label || '?').trim().charAt(0).toUpperCase() || '?');
+    d.style.background = 'hsl(' + hue(key || label || '?') + ', 65%, 68%)';
+    return d;
+  }
+
+  function host(url) {
+    try { return new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return url || ''; }
+  }
+
+  function api(path) {
+    var sep = path.indexOf('?') >= 0 ? '&' : '?';
+    return base + path + sep + 't=' + encodeURIComponent(MACS[macIdx].token);
+  }
+
+  function fetchT(url, opts, ms) {
+    var c = new AbortController();
+    var id = setTimeout(function () { c.abort(); }, ms || 3000);
+    opts = Object.assign({ cache: 'no-store', signal: c.signal }, opts || {});
+    return fetch(url, opts).finally(function () { clearTimeout(id); });
+  }
+
+  function setStatus(kind, msg) {
+    el('status').className = kind === 'ok' ? 'ok' : (kind === 'bad' ? 'bad' : '');
+    var b = el('banner');
+    if (msg) { b.textContent = msg; b.className = 'show'; } else { b.className = ''; }
+  }
+
+  function schedule(ms) { clearTimeout(timer); timer = setTimeout(tick, ms); }
+
+  async function connect() {
+    var m = MACS[macIdx];
+    for (var i = 0; i < m.urls.length; i++) {
+      try {
+        var r = await fetchT(m.urls[i] + '/api/ping?t=' + encodeURIComponent(m.token), null, 2500);
+        if (r.ok) { base = m.urls[i]; return 'ok'; }
+        if (r.status === 401) return 'token';
+      } catch (e) { /* try the next address */ }
+    }
+    base = null;
+    return 'offline';
+  }
+
+  async function tick() {
+    if (!MACS.length) { setStatus('bad', 'No Mac set up yet. Run install.sh on your Mac.'); return; }
+    var m = MACS[macIdx];
+    if (!base) {
+      var res = await connect();
+      if (res === 'token') { setStatus('bad', m.name + ' rejected the dock. Re-run install.sh on that Mac.'); schedule(10000); return; }
+      if (res !== 'ok') { setStatus('bad', "Can't reach " + m.name + '. Is it awake and on the same network?'); macUnreachable(); schedule(3000); return; }
+    }
+    try {
+      var r = await fetchT(api('/api/state'));
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      var txt = await r.text();
+      macReachable();
+      if (Date.now() >= holdUntil && txt !== lastJson) { lastJson = txt; render(JSON.parse(txt)); }
+      schedule(document.hidden ? 5000 : 1000);
+    } catch (e) {
+      base = null;
+      schedule(1000);
+    }
+  }
+
+  function render(s) {
+    var msg = null;
+    if (s.chromeError) {
+      msg = /not authori[sz]ed|-1743/i.test(s.chromeError)
+        ? 'To show browser tabs, allow python3 to control your browser on the Mac: System Settings > Privacy & Security > Automation.'
+        : 'Could not read some tabs: ' + s.chromeError;
+    }
+    setStatus('ok', msg);
+
+    var apps = el('apps');
+    apps.textContent = '';
+    (s.apps || []).forEach(function (a) {
+      if (!a.bundleId) return; // can't switch to apps without an ID
+      var b = make('button', 'app' + (a.active ? ' active' : '') + (a.hidden ? ' dim' : ''));
+      var img = make('img');
+      img.alt = '';
+      img.draggable = false;
+      img.src = api('/api/icon?id=' + encodeURIComponent(a.bundleId));
+      img.onerror = function () { img.replaceWith(letter(a.name, a.bundleId)); };
+      b.appendChild(img);
+      b.appendChild(make('div', 'name', a.name));
+      b.addEventListener('click', function () {
+        if (b._long) { b._long = false; return; }
+        mark(apps, b);
+        activate({ type: 'app', bundleId: a.bundleId });
+      });
+      longPress(b, function () {
+        var items = [
+          { label: 'Open', run: function () { send('/api/app-action', { bundleId: a.bundleId, action: 'open' }); } },
+          { label: 'Hide', run: function () { send('/api/app-action', { bundleId: a.bundleId, action: 'hide' }, a.name + ' hidden'); } }
+        ];
+        if (a.bundleId !== 'com.apple.finder') {
+          items.push({ label: 'Quit', danger: true, confirm: 'Tap again to quit',
+            run: function () { send('/api/app-action', { bundleId: a.bundleId, action: 'quit' }, 'Quitting ' + a.name); } });
+        }
+        openMenu(a.name, a.hidden ? 'Hidden' : (a.active ? 'In front' : 'Open'), items);
+      });
+      apps.appendChild(b);
+    });
+
+    var tabs = el('tabs');
+    tabs.textContent = '';
+    var list = s.tabs || [];
+    if (!s.chromeRunning) { tabs.appendChild(make('div', 'empty', 'No browser is open.')); return; }
+    if (!list.length) { tabs.appendChild(make('div', 'empty', s.chromeError ? '' : 'No tabs open.')); return; }
+
+    var groups = [];
+    list.forEach(function (t) {
+      var g = groups[groups.length - 1];
+      var key = t.browser + ':' + t.windowId;
+      if (!g || g.key !== key) { g = { key: key, browser: t.browserName || 'Browser', tabs: [] }; groups.push(g); }
+      g.tabs.push(t);
+    });
+    var winCount = {};
+    groups.forEach(function (g) {
+      winCount[g.browser] = (winCount[g.browser] || 0) + 1;
+      var label = g.browser;
+      if (groups.filter(function (x) { return x.browser === g.browser; }).length > 1) label += ' \u00b7 Window ' + winCount[g.browser];
+      tabs.appendChild(make('div', 'win', label + ' \u00b7 ' + g.tabs.length + ' tab' + (g.tabs.length === 1 ? '' : 's')));
+      var grid = make('div', 'grid');
+      g.tabs.forEach(function (t) {
+        var h = host(t.url);
+        var b = make('button', 'tab' + (t.active ? ' active' : ''));
+        b.appendChild(letter(h || t.title, h));
+        var txt = make('div', 'txt');
+        txt.appendChild(make('div', 't', t.title || h || 'Untitled'));
+        txt.appendChild(make('div', 'd', h));
+        b.appendChild(txt);
+        b.addEventListener('click', function () {
+          if (b._long) { b._long = false; return; }
+          mark(grid, b);
+          activate({ type: 'tab', browser: t.browser, windowId: t.windowId, tabId: t.tabId });
+        });
+        longPress(b, function () {
+          var pos = g.tabs.indexOf(t);
+          var others = g.tabs.length - 1;
+          var right = g.tabs.length - 1 - pos;
+          var ids = { browser: t.browser, windowId: t.windowId, tabId: t.tabId };
+          var act = function (action, msg) {
+            return function () { send('/api/tab-action', Object.assign({ action: action }, ids), msg); };
+          };
+          openMenu(t.title || h || 'Untitled', g.browser + (h ? ' \u00b7 ' + h : ''), [
+            { label: 'Go to tab', run: act('open') },
+            { label: 'Reload', run: act('reload', 'Reloaded') },
+            { label: 'Duplicate tab', run: act('duplicate') },
+            { label: 'New tab', run: act('new-tab') },
+            { label: 'Copy page address', run: act('copy-url', 'Address copied on the Mac') },
+            { label: 'Close tab', danger: true, run: act('close', 'Tab closed') },
+            { label: 'Close other tabs', danger: true, disabled: others === 0,
+              confirm: 'Tap again to close ' + others + ' tab' + (others === 1 ? '' : 's'), run: act('close-others') },
+            { label: 'Close tabs to the right', danger: true, disabled: right === 0,
+              confirm: 'Tap again to close ' + right + ' tab' + (right === 1 ? '' : 's'), run: act('close-right') }
+          ]);
+        });
+        grid.appendChild(b);
+      });
+      tabs.appendChild(grid);
+    });
+  }
+
+  // Long press: hold ~0.5s without moving. A normal tap still works as before.
+  function longPress(node, onLong) {
+    var timer = null, sx = 0, sy = 0;
+    node.addEventListener('pointerdown', function (e) {
+      sx = e.clientX; sy = e.clientY; node._long = false;
+      clearTimeout(timer);
+      timer = setTimeout(function () { node._long = true; onLong(); }, 500);
+    });
+    node.addEventListener('pointermove', function (e) {
+      if (Math.abs(e.clientX - sx) > 12 || Math.abs(e.clientY - sy) > 12) clearTimeout(timer);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
+      node.addEventListener(ev, function () { clearTimeout(timer); });
+    });
+    // Touchscreens also report a long hold as a "context menu" gesture; use it too
+    node.addEventListener('contextmenu', function (e) {
+      e.preventDefault();
+      clearTimeout(timer);
+      if (!node._long) { node._long = true; onLong(); }
+    });
+  }
+
+  // Drag to scroll, for fingers and mice alike (some touchscreens report touches as a
+  // mouse, and browsers don't scroll on mouse drags). Includes a little momentum.
+  function dragScroll(box, axis) {
+    var down = false, moved = false, start = 0, startScroll = 0, last = 0, lastT = 0, vel = 0, raf = null;
+    var pos = function (e) { return axis === 'x' ? e.clientX : e.clientY; };
+    var get = function () { return axis === 'x' ? box.scrollLeft : box.scrollTop; };
+    var set = function (v) { if (axis === 'x') box.scrollLeft = v; else box.scrollTop = v; };
+
+    box.addEventListener('pointerdown', function (e) {
+      down = true; moved = false;
+      start = last = pos(e); startScroll = get(); lastT = performance.now(); vel = 0;
+      cancelAnimationFrame(raf);
+    });
+    window.addEventListener('pointermove', function (e) {
+      if (!down) return;
+      var p = pos(e);
+      if (!moved && Math.abs(p - start) > 10) moved = true;
+      if (!moved) return;
+      set(startScroll - (p - start));
+      var now = performance.now();
+      vel = 0.8 * vel + 0.2 * ((p - last) / Math.max(now - lastT, 1));
+      last = p; lastT = now;
+    });
+    var end = function () {
+      if (!down) return;
+      down = false;
+      if (!moved) return;
+      box._dragged = true; // swallow the click that follows a drag
+      setTimeout(function () { box._dragged = false; }, 50);
+      (function glide() {
+        vel *= 0.94;
+        set(get() - vel * 16);
+        if (Math.abs(vel) > 0.02) raf = requestAnimationFrame(glide);
+      })();
+    };
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    box.addEventListener('click', function (e) {
+      if (box._dragged) { e.stopPropagation(); e.preventDefault(); }
+    }, true);
+    box.addEventListener('dragstart', function (e) { e.preventDefault(); });
+  }
+
+  // The menu opens under your finger. Lifting that finger must not count as a tap
+  // on a menu button, so only presses that start after the menu opened count.
+  var menuFreshPress = false;
+
+  function openMenu(title, sub, items) {
+    var sheet = el('sheet');
+    menuFreshPress = false;
+    sheet.querySelector('.mt').textContent = title;
+    sheet.querySelector('.ms').textContent = sub || '';
+    var opts = sheet.querySelector('.opts');
+    opts.textContent = '';
+    items.forEach(function (it) {
+      var b = make('button', 'opt' + (it.danger ? ' danger' : ''), it.label);
+      if (it.disabled) b.disabled = true;
+      var armTimer = null;
+      b.addEventListener('click', function () {
+        if (!menuFreshPress) return;
+        if (it.confirm && !b.classList.contains('armed')) {
+          b.classList.add('armed');
+          b.textContent = it.confirm;
+          armTimer = setTimeout(function () { b.classList.remove('armed'); b.textContent = it.label; }, 3000);
+          return;
+        }
+        clearTimeout(armTimer);
+        closeMenu();
+        it.run();
+      });
+      opts.appendChild(b);
+    });
+    sheet.className = 'show';
+  }
+
+  function closeMenu() { el('sheet').className = ''; }
+
+  var toastTimer = null;
+  function toast(msg) {
+    var t = el('toast');
+    t.textContent = msg; t.className = 'show';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.className = ''; }, 2200);
+  }
+
+  async function send(path, body, okMsg) {
+    if (!base) return;
+    try {
+      var r = await fetchT(api(path), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) }, 15000);
+      var d = await r.json().catch(function () { return {}; });
+      if (!r.ok) toast('Didn\u2019t work: ' + (d.error || ('HTTP ' + r.status)));
+      else if (okMsg) toast(okMsg);
+    } catch (e) { toast('Mac didn\u2019t answer'); }
+    schedule(600);
+  }
+
+  function mark(container, node) {
+    Array.prototype.forEach.call(container.querySelectorAll('.active'), function (n) { n.classList.remove('active'); });
+    node.classList.add('active');
+  }
+
+  async function activate(body) {
+    if (!base) return;
+    holdUntil = Date.now() + 900;
+    try {
+      // text/plain keeps this a "simple" request, so no CORS preflight is needed
+      await fetchT(api('/api/activate'), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) }, 5000);
+    } catch (e) { /* the next refresh shows the real state */ }
+    schedule(Math.max(holdUntil - Date.now(), 0) + 50);
+  }
+
+  function renderMacs() {
+    var box = el('macs');
+    box.textContent = '';
+    if (MACS.length <= 1) {
+      var t = make('div', '', MACS[0] ? MACS[0].name : 'Pi Dock');
+      t.id = 'title';
+      box.appendChild(t);
+      return;
+    }
+    MACS.forEach(function (m, i) {
+      var b = make('button', 'mac' + (i === macIdx ? ' sel' : ''), m.name);
+      b.addEventListener('click', function () {
+        macIdx = i;
+        localStorage.setItem('macIdx', String(i));
+        base = null; lastJson = '';
+        el('apps').textContent = ''; el('tabs').textContent = '';
+        renderMacs();
+        schedule(0);
+      });
+      box.appendChild(b);
+    });
+  }
+
+  function clock() {
+    el('clock').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+
+  el('status').addEventListener('click', function () { location.reload(); });
+  dragScroll(el('apps'), 'x');
+  dragScroll(el('tabs'), 'y');
+  el('sheet').addEventListener('pointerdown', function () { menuFreshPress = true; });
+  el('sheet').addEventListener('click', function (e) { if (menuFreshPress && e.target.id === 'sheet') closeMenu(); });
+  el('sheet').querySelector('.cancel').addEventListener('click', function () { if (menuFreshPress) closeMenu(); });
+  document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  screen(true); // make sure the screen is on when the dock starts
+  renderMacs();
+  clock();
+  setInterval(clock, 10000);
+  tick();
+})();
+</script>
+</body>
+</html>

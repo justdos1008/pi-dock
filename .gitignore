@@ -1,0 +1,11 @@
+# Generated per Mac by install.sh. Contains a secret token: never commit it.
+pi/www/config.js
+
+# Remembers which Pi this Mac installs to (user@address)
+.pi-target
+
+# Logs and macOS clutter
+*.log
+.DS_Store
+._*
+__pycache__/
