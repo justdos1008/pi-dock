@@ -95,6 +95,12 @@
   .menu .cancel { width: 100%; margin-top: 10px; min-height: 48px; border-radius: 12px;
     background: transparent; border: 1px solid var(--line); color: var(--muted); }
 
+  /* Power button in the header: one tap opens the Pi options */
+  #powerBtn { flex: none; width: 40px; height: 40px; border-radius: 10px; background: var(--panel);
+    border: 1px solid var(--line); color: var(--muted); font-size: 20px; line-height: 1; }
+  #powerBtn:active { transform: scale(.94); }
+  #clock, #powerBtn { touch-action: none; }
+
   /* Shown while the Pi shuts down or restarts */
   #powerMsg { position: fixed; inset: 0; background: #000; z-index: 20; display: none;
     flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 30px; }
@@ -113,7 +119,8 @@
   <div id="status" title="Tap to reload"></div>
   <div id="macs"></div>
   <div id="clock"></div>
-  <div id="ver" style="color:var(--muted);font-size:11px;">v1.3</div>
+  <button id="powerBtn" aria-label="Pi options">&#x23FB;</button>
+  <div id="ver" style="color:var(--muted);font-size:11px;">v1.4</div>
 </header>
 <div id="banner"></div>
 <div class="label">Apps</div>
@@ -528,13 +535,15 @@
       } catch (e) { /* the page server is gone, so it's shutting down */ }
     }, 8000);
   }
-  longPress(el('clock'), function () {
+  function piMenu() {
     openMenu('Raspberry Pi', 'Shut down here before unplugging, so the drive isn\u2019t damaged.', [
       { label: 'Shut down Pi', danger: true, confirm: 'Tap again to shut down', run: function () { power('shutdown'); } },
       { label: 'Restart Pi', confirm: 'Tap again to restart', run: function () { power('reboot'); } },
       { label: 'Reload dock', run: function () { location.reload(); } }
     ]);
-  });
+  }
+  longPress(el('clock'), piMenu);
+  el('powerBtn').addEventListener('click', function () { piMenu(); menuFreshPress = true; });
   dragScroll(el('apps'), 'x');
   dragScroll(el('tabs'), 'y');
   el('sheet').addEventListener('pointerdown', function () { menuFreshPress = true; });
