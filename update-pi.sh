@@ -21,6 +21,7 @@ COPYFILE_DISABLE=1 tar -C pi --exclude 'www/config.js' -cf - . | ssh "$PI" '
   # [m] / [.] / [e] keep pkill from matching this command itself
   pkill -f "pi-dock-chromiu[m]" || true
   pkill -f "http[.]server 8080" || true
+  pkill -f "pi-dock/kios[k].sh" || true
   pkill -f "pi-dock/serv[e].py" || true
   # Wait for the old dock to close completely, then force it if needed
   for i in $(seq 1 10); do pgrep -f "pi-dock-chromiu[m]" >/dev/null || break; sleep 1; done
