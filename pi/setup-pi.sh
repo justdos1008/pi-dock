@@ -31,6 +31,18 @@ if ! command -v wlopm >/dev/null 2>&1; then
   sudo apt-get install -y wlopm || echo "Could not install wlopm; the screen will just stay on."
 fi
 
+# Let the dock's "Shut down Pi" / "Restart Pi" work without a password.
+# Limited to exactly these two commands; checked with visudo before it's installed.
+RULE=/etc/sudoers.d/pi-dock
+if [ ! -f "$RULE" ]; then
+  echo "$(whoami) ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff, /usr/bin/systemctl reboot" | sudo tee "$RULE.tmp" >/dev/null
+  if sudo visudo -cf "$RULE.tmp" >/dev/null; then
+    sudo chmod 440 "$RULE.tmp" && sudo mv "$RULE.tmp" "$RULE"
+  else
+    sudo rm -f "$RULE.tmp"
+  fi
+fi
+
 # Keep the screen from going blank (the dock switches it off itself when the Mac sleeps)
 if command -v raspi-config >/dev/null 2>&1; then
   sudo raspi-config nonint do_blanking 1 || true

@@ -13,6 +13,7 @@ A Raspberry Pi touchscreen that works as a second dock for your Mac. Tap any ope
 - Shows tabs from **Opera** and **Google Chrome** (including Beta, Dev and Canary), grouped by browser and window.
 - **Screen power:** the Pi's screen switches off about 20 seconds after the Mac sleeps, closes or shuts down, and comes back on when the Mac wakes. Touching the dark screen wakes it for 30 seconds.
 - **More than one Mac:** install on each Mac and switch between them from the top of the dock.
+- **Pi options:** hold the clock to shut down or restart the Pi safely, without a keyboard.
 
 ## How it works
 
@@ -88,6 +89,18 @@ This creates a login key for your Mac (if it doesn't have one), sends it to the 
 ### Adding another Mac
 
 Clone the repo and run `bash install.sh` on the other Mac, pointing it at the same Pi. It adds itself to the dock without removing the first Mac, and a switcher appears at the top of the dock.
+
+## Pi options
+
+Hold the **clock** in the top-right corner for about a second:
+
+- **Shut down Pi:** do this before unplugging. Pulling the power while the Pi is running can damage its drive. Unplug once the screen goes dark and the green light on the board stops blinking.
+- **Restart Pi**
+- **Reload dock**
+
+Shut down and restart ask for a second tap. They normally work without a password. If the dock says it couldn't shut down, run the Pi setup again to add the permission it needs: `ssh -t user@address 'bash ~/pi-dock/setup-pi.sh'`
+
+From the Mac, `ssh -t user@address 'sudo shutdown now'` does the same thing.
 
 ## Updating
 

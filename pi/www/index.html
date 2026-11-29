@@ -34,7 +34,7 @@
     border-radius: 999px; padding: 6px 14px; font-size: 14px; white-space: nowrap; }
   .mac.sel { background: var(--accent-bg); border-color: var(--accent); }
   #title { font-weight: 600; font-size: 15px; white-space: nowrap; }
-  #clock { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 15px; }
+  #clock { padding: 8px 6px; margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 15px; }
 
   #banner { display: none; padding: 10px 14px; font-size: 14px; background: #2a2412; color: #f5d98b;
     border-bottom: 1px solid #3d3415; flex: none; }
@@ -95,6 +95,13 @@
   .menu .cancel { width: 100%; margin-top: 10px; min-height: 48px; border-radius: 12px;
     background: transparent; border: 1px solid var(--line); color: var(--muted); }
 
+  /* Shown while the Pi shuts down or restarts */
+  #powerMsg { position: fixed; inset: 0; background: #000; z-index: 20; display: none;
+    flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 30px; }
+  #powerMsg.show { display: flex; }
+  #powerMsg .pt { font-size: 26px; font-weight: 600; margin-bottom: 12px; }
+  #powerMsg .ps { font-size: 16px; color: var(--muted); max-width: 520px; line-height: 1.4; }
+
   #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 11;
     background: #263244; color: var(--text); padding: 10px 16px; border-radius: 999px; font-size: 14px;
     opacity: 0; transition: opacity .2s ease; pointer-events: none; }
@@ -106,7 +113,7 @@
   <div id="status" title="Tap to reload"></div>
   <div id="macs"></div>
   <div id="clock"></div>
-  <div id="ver" style="color:var(--muted);font-size:11px;">v1.0</div>
+  <div id="ver" style="color:var(--muted);font-size:11px;">v1.1</div>
 </header>
 <div id="banner"></div>
 <div class="label">Apps</div>
@@ -116,6 +123,7 @@
 <div id="sheet"><div class="menu"><div class="mt"></div><div class="ms"></div><div class="opts"></div>
   <button class="cancel">Cancel</button></div></div>
 <div id="toast"></div>
+<div id="powerMsg"><div class="pt"></div><div class="ps"></div></div>
 
 <script src="config.js"></script>
 <script>
@@ -496,6 +504,37 @@
   }
 
   el('status').addEventListener('click', function () { location.reload(); });
+
+  // Hold the clock for Pi options: shut down before unplugging, restart, or reload
+  function power(action) {
+    var off = action === 'shutdown';
+    var msg = el('powerMsg');
+    msg.querySelector('.pt').textContent = off ? 'Shutting down\u2026' : 'Restarting\u2026';
+    msg.querySelector('.ps').textContent = off
+      ? 'Unplug the Pi once the screen goes dark and the green light on the board stops blinking.'
+      : 'The dock will be back in a minute or two.';
+    msg.className = 'show';
+    clearTimeout(timer); // stop talking to the Mac
+    fetch('/power?action=' + action, { method: 'POST' }).catch(function () {});
+    // If the Pi is still here after a while, it couldn't do it
+    setTimeout(async function () {
+      try {
+        var d = await (await fetch('/power-status', { cache: 'no-store' })).json();
+        if (d.failed) {
+          msg.className = '';
+          toast('Couldn\u2019t ' + (off ? 'shut down' : 'restart') + '. See "Pi options" in the README.');
+          schedule(0);
+        }
+      } catch (e) { /* the page server is gone, so it's shutting down */ }
+    }, 8000);
+  }
+  longPress(el('clock'), function () {
+    openMenu('Raspberry Pi', 'Shut down here before unplugging, so the drive isn\u2019t damaged.', [
+      { label: 'Shut down Pi', danger: true, confirm: 'Tap again to shut down', run: function () { power('shutdown'); } },
+      { label: 'Restart Pi', confirm: 'Tap again to restart', run: function () { power('reboot'); } },
+      { label: 'Reload dock', run: function () { location.reload(); } }
+    ]);
+  });
   dragScroll(el('apps'), 'x');
   dragScroll(el('tabs'), 'y');
   el('sheet').addEventListener('pointerdown', function () { menuFreshPress = true; });

@@ -37,7 +37,7 @@ It can't run arbitrary commands, open arbitrary URLs, type text, or control any 
 - Every request must include the token. Requests without it get `401`.
 - If `allowed_clients` is set in the config, requests from any other IP address get `401` as well. Setting it to the Pi's address is recommended.
 - CORS is open (`*`) so the Pi's page can call the API. The token is still required.
-- On the Pi, the dock page is served only on `127.0.0.1:8080`, which isn't reachable from the network.
+- On the Pi, the dock page is served only on `127.0.0.1:8080`, which isn't reachable from the network. That local server can also switch the Pi's screen on and off and shut down or restart the Pi, for the dock's "Pi options" menu.
 
 ## Stored data
 
@@ -49,6 +49,7 @@ It can't run arbitrary commands, open arbitrary URLs, type text, or control any 
 
 **Pi**
 - `~/pi-dock/www/config.js`: each Mac's name, addresses and token, file mode 600
+- `/etc/sudoers.d/pi-dock`: lets the Pi's user run exactly `systemctl poweroff` and `systemctl reboot` without a password, for the dock's shut down and restart options. It's checked with `visudo` before being installed. Nothing on the Mac side can trigger it.
 - Tab titles and URLs are only held in the browser's memory to draw the screen. The page and the API responses are sent with `Cache-Control: no-store`.
 
 ## Limits
