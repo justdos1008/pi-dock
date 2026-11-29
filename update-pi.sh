@@ -21,7 +21,9 @@ COPYFILE_DISABLE=1 tar -C pi --exclude 'www/config.js' -cf - . | ssh "$PI" '
   # [m] / [.] / [e] keep pkill from matching this command itself
   pkill -f "pi-dock-chromiu[m]" || true
   pkill -f "http[.]server 8080" || true
-  pkill -f "pi-dock/kios[k].sh" || true
+  # Stop the old kiosk script by its saved process ID. (Matching it by name would also
+  # match this very command, which mentions kiosk.sh, and stop the update half way.)
+  [ -f /tmp/pi-dock-kiosk.pid ] && kill "$(cat /tmp/pi-dock-kiosk.pid)" 2>/dev/null || true
   pkill -f "pi-dock/serv[e].py" || true
   # Wait for the old dock to close completely, then force it if needed
   for i in $(seq 1 10); do pgrep -f "pi-dock-chromiu[m]" >/dev/null || break; sleep 1; done

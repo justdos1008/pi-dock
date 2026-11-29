@@ -6,6 +6,7 @@ PROFILE="$HOME/.config/pi-dock-chromium"
 # Only one copy at a time (waits up to 15s in case an old copy is still closing)
 exec 9>/tmp/pi-dock.lock
 flock -w 15 9 || exit 0
+echo $$ > /tmp/pi-dock-kiosk.pid
 
 # Serve the dock page on this Pi only (not reachable from the network).
 # Stop any older copy first. The [.] / [e] stop pkill from matching this script itself.
