@@ -209,7 +209,9 @@ def main():
     log(f"Pi Dock work-safe helper started (Pi: {cfg['pi_url']}). No listening port.")
 
     def pusher():
-        last_sent, last_time, sent_icons, last_err = None, 0.0, set(), None
+        # bundle id -> when we last tried to send its icon. The Pi asks again for any it's
+        # missing (for example after it restarts), so retry, but no more than once a minute.
+        last_sent, last_time, icon_tries, last_err = None, 0.0, {}, None
         while True:
             try:
                 if at_home():
@@ -222,8 +224,8 @@ def main():
                         last_sent, last_time = state, time.time()
                         for bid in reply.get("needIcons", []):
                             app = next((a for a in apps if a["bundleId"] == bid), None)
-                            if app and bid not in sent_icons and app["_path"]:
-                                sent_icons.add(bid)  # try each icon once per run
+                            if app and app["_path"] and time.time() - icon_tries.get(bid, 0) > 60:
+                                icon_tries[bid] = time.time()
                                 try:
                                     png = icon_png(bid, app["_path"])
                                 except Exception:

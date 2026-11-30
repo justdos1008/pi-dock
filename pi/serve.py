@@ -24,6 +24,7 @@ from urllib.parse import parse_qs, urlparse
 
 HUB_PORT = 8766
 HUB_FILE = os.path.expanduser("~/pi-dock/hub.json")   # {id: {"name", "token"}}, written by merge-config.py
+ICON_DIR = os.path.expanduser("~/pi-dock/hub-icons")  # app icons from work-safe Macs, kept across restarts
 BUNDLE_RE = re.compile(r"^[A-Za-z0-9.\-_]+$")
 ONLINE_FOR = 8         # seconds a work-safe Mac counts as online after it last checked in
 hub = {}               # id -> {"state", "seen", "icons", "queue", "cond"}
@@ -41,7 +42,14 @@ def hub_macs():
 def hub_entry(mac_id):
     with hub_lock:
         if mac_id not in hub:
-            hub[mac_id] = {"state": None, "seen": 0.0, "icons": {}, "queue": [],
+            icons = {}
+            folder = os.path.join(ICON_DIR, mac_id)
+            if os.path.isdir(folder):
+                for name in os.listdir(folder):
+                    if name.endswith(".png") and BUNDLE_RE.match(name[:-4]):
+                        with open(os.path.join(folder, name), "rb") as f:
+                            icons[name[:-4]] = f.read()
+            hub[mac_id] = {"id": mac_id, "state": None, "seen": 0.0, "icons": icons, "queue": [],
                            "cond": threading.Condition()}
         return hub[mac_id]
 
@@ -109,7 +117,12 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
                 bid = (parse_qs(url.query).get("id") or [""])[0]
                 if not BUNDLE_RE.match(bid):
                     return self.reply(400)
-                entry["icons"][bid] = self.body(512_000)
+                png = self.body(512_000)
+                entry["icons"][bid] = png
+                folder = os.path.join(ICON_DIR, entry["id"])
+                os.makedirs(folder, exist_ok=True)
+                with open(os.path.join(folder, bid + ".png"), "wb") as f:
+                    f.write(png)
                 return self.reply(200)
         except ValueError:
             return self.reply(400)
