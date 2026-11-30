@@ -1,8 +1,11 @@
 #!/bin/bash
 # Pi Dock installer. Run on each Mac you want the dock to control:  bash install.sh
-#   1. Starts the Mac helper now and at every login
-#   2. Copies the dock to the Pi and sets it up (first time)
-#   3. Adds this Mac to the dock's list of Macs
+#   1. Asks which mode this Mac should use:
+#        full       apps + browser tabs; the Pi connects to the Mac (port 8765)
+#        work-safe  apps only; the Mac connects out to the Pi, only on your home network,
+#                   and never listens on a port or controls a browser
+#   2. Copies the dock to the Pi and adds this Mac to it
+#   3. Starts the Mac helper now and at every login
 set -e
 cd "$(dirname "$0")"
 ROOT="$(pwd)"
@@ -21,8 +24,32 @@ fi
 PY="$(python3 -c 'import sys; print(sys.executable)')"
 echo "Using $PY"
 
+say "Mode"
+echo "  1) Full       apps + browser tabs. The Pi connects to this Mac. For personal Macs."
+echo "  2) Work-safe  apps only. This Mac connects out to the Pi, only on your home network."
+echo "                No open port, no browser access. For work or managed Macs."
+MODE_DEFAULT="$(python3 -c 'import json,os
+try: print("2" if json.load(open(os.path.expanduser("~/Library/Application Support/pi-dock/config.json"))).get("mode")=="work-safe" else "1")
+except Exception: print("1")')"
+read -r -p "Choose 1 or 2 [$MODE_DEFAULT]: " MODE
+MODE="${MODE:-$MODE_DEFAULT}"
+
+PI_DEFAULT="$(cat .pi-target 2>/dev/null || echo "pi@raspberrypi.local")"
+read -r -p "Pi login, as user@address [$PI_DEFAULT]: " PI
+PI="${PI:-$PI_DEFAULT}"
+echo "$PI" > .pi-target
+
+if [ "$MODE" = "2" ]; then
+  exec bash "$ROOT/install-work-safe.sh" "$PI" "$PY"
+fi
+
 say "2/3  Starting the Mac helper"
 CFG="$(python3 mac/dock_helper.py --print-config)"
+python3 - <<'PYEOF'
+import json, os
+p = os.path.expanduser("~/Library/Application Support/pi-dock/config.json")
+c = json.load(open(p)); c["mode"] = "full"; json.dump(c, open(p, "w"), indent=2)
+PYEOF
 field() { printf '%s' "$CFG" | python3 -c "import json,sys; v=json.load(sys.stdin)[\"$1\"]; print(v if v is not None else '')"; }
 TOKEN="$(field token)"; PORT="$(field port)"; NAME="$(field name)"; LHN="$(field localHostName)"
 IP="$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)"
@@ -62,10 +89,6 @@ echo "Helper is running on port $PORT."
 echo "If macOS asks whether python3 may accept incoming connections, click Allow."
 
 say "3/3  Setting up the Pi"
-PI_DEFAULT="$(cat .pi-target 2>/dev/null || echo "pi@raspberrypi.local")"
-read -r -p "Pi login, as user@address [$PI_DEFAULT]: " PI
-PI="${PI:-$PI_DEFAULT}"
-echo "$PI" > .pi-target
 
 echo "Copying the dock to the Pi (enter your Pi password if asked)..."
 COPYFILE_DISABLE=1 tar -C pi --exclude 'www/config.js' -cf - . | ssh "$PI" 'mkdir -p ~/pi-dock && tar -C ~/pi-dock -xf - && find ~/pi-dock -name "._*" -delete'

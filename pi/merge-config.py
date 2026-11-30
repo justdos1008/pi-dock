@@ -23,6 +23,23 @@ if os.path.exists(path):
             macs = []
 
 entry = json.load(sys.stdin)
+
+# Work-safe Macs connect out to this Pi's hub, so the dock reaches them through the
+# Pi's own page server (/mac/<id>), and the hub needs their id and token.
+hub = entry.pop("hub", None)
+if hub:
+    hub_path = os.path.expanduser("~/pi-dock/hub.json")
+    try:
+        with open(hub_path) as f:
+            hub_macs = json.load(f)
+    except (OSError, ValueError):
+        hub_macs = {}
+    hub_macs[hub["id"]] = {"name": entry["name"], "token": hub["token"]}
+    with open(hub_path, "w") as f:
+        json.dump(hub_macs, f, indent=2)
+    os.chmod(hub_path, 0o600)
+    entry["urls"] = ["/mac/" + hub["id"]]
+    entry["token"] = hub["id"]  # identifies the entry; the real secret stays in hub.json
 # The token identifies a Mac (it stays the same if you reinstall on that Mac).
 # Update it in place so it keeps its spot in the dock's switcher, or add it at the end.
 for i, m in enumerate(macs):

@@ -15,6 +15,19 @@ A Raspberry Pi touchscreen that works as a second dock for your Mac. Tap any ope
 - **More than one Mac:** install on each Mac and switch between them from the top of the dock.
 - **Pi options:** tap the power button to shut down or restart the Pi safely, without a keyboard.
 
+## Two modes
+
+`install.sh` asks which mode each Mac should use:
+
+| | Full | Work-safe |
+| --- | --- | --- |
+| Shows | Apps and browser tabs | Apps only |
+| Connection | The Pi connects to the Mac (port 8765) | The Mac connects out to the Pi, only on your home network. Nothing listens on the Mac. |
+| macOS permissions | Automation for Opera/Chrome | None |
+| Good for | Personal Macs | Work or managed Macs |
+
+Both modes can share one Pi. See [SECURITY.md](SECURITY.md) for exactly what each one does.
+
 ## How it works
 
 ```
@@ -88,7 +101,7 @@ This creates a login key for your Mac (if it doesn't have one), sends it to the 
 
 ### Adding another Mac
 
-Clone the repo and run `bash install.sh` on the other Mac, pointing it at the same Pi. It adds itself to the dock without removing the first Mac, and a switcher appears at the top of the dock.
+Clone the repo and run `bash install.sh` on the other Mac, pointing it at the same Pi. For a work-safe Mac, run it while that Mac is on your home network, with any VPN off. It adds itself to the dock without removing the first Mac, and a switcher appears at the top of the dock.
 
 ## Pi options
 
@@ -165,11 +178,13 @@ rm -r ~/pi-dock ~/.config/pi-dock-chromium ~/.config/autostart/pi-dock.desktop
 ## Project layout
 
 ```
-install.sh          Mac: installs the helper, sets up the Pi, adds this Mac to the dock
+install.sh          Mac: asks for a mode, installs the helper, sets up the Pi, adds this Mac
+install-work-safe.sh  Mac: the work-safe part of the installer
 update-pi.sh        Mac: sends dock updates to the Pi and restarts the dock
 setup-ssh-key.sh    Mac: optional password-free login to the Pi
 mac/
-  dock_helper.py    The helper's web API (Python standard library only)
+  dock_helper.py    Full mode: the helper's web API (Python standard library only)
+  dock_outbound.py  Work-safe mode: the whole Mac side, apps only, outbound only
   state.js          Lists open apps and browser tabs (JavaScript for Automation)
   activate_tab.js   Brings a tab to the front
   tab_action.js     Reload, duplicate, close and other tab actions

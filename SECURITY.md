@@ -2,7 +2,44 @@
 
 This page is for anyone reviewing Pi Dock before it runs on a managed Mac. It covers exactly what runs, what it can access, what goes over the network, and the limits of its protection.
 
-## Summary
+Pi Dock has two modes, chosen per Mac when you run `install.sh`:
+
+- **Work-safe** (recommended for managed Macs): apps only, outbound only. Covered in the next section. The Mac side is one file, [`mac/dock_outbound.py`](mac/dock_outbound.py), plus [`mac/app_action.js`](mac/app_action.js) for Hide and Quit.
+- **Full**: apps and browser tabs, with the Pi connecting to the Mac. Covered under "Full mode" further down.
+
+## Work-safe mode
+
+| | |
+| --- | --- |
+| Runs as | The logged-in user, as a LaunchAgent (no root, no sudo) |
+| Listens on | **Nothing.** It opens no ports. It only makes outgoing HTTP requests to the Pi. |
+| When it connects | Only while the Mac's router is the home router recorded at install (matched by its hardware address). On any other network, or on a VPN, it connects to nothing. |
+| What the Pi receives | App names, bundle IDs, which app is in front, and app icons. **No browser tabs, URLs, window titles or file names.** |
+| macOS permissions | **None.** No Automation, Accessibility, Screen Recording or Full Disk Access. |
+| How it reads apps | Apple's `lsappinfo` command, once a second. No osascript polling. |
+| What the Pi can make it do | Bring to front, hide, or quit an app that's already running. Nothing else is accepted. |
+| Dependencies | Python 3 standard library, plus built-in macOS tools (`lsappinfo`, `open`, `route`, `arp`, `sips`, `osascript` for Hide/Quit only) |
+
+How this addresses the concerns raised about full mode:
+
+- **Open port on untrusted networks:** there is no listening port. Away from the home network the helper sends nothing and accepts nothing.
+- **Browser control through `python3`:** work-safe mode never touches a browser, so the Automation permission isn't needed and shouldn't be granted. If it was granted earlier, remove it in System Settings > Privacy & Security > Automation.
+- **Company URLs on a personal device:** the Pi only ever receives app names and icons.
+
+Details:
+
+- **Home network check.** At install, the helper records the hardware (MAC) address of the router the Mac is using. Every 10 seconds it compares the current router's address with that one, using `route -n get default` and `arp`. If they differ, or the default route is a VPN tunnel (`utun`), it stops talking to the Pi.
+- **Authentication.** Each request to the Pi carries a random id and token in HTTP headers (not in the URL). The Pi rejects anything else with `401`.
+- **Requests from the Pi.** The helper long-polls the Pi for taps. Each one must be `open`, `hide` or `quit`, with the bundle ID of an app that's currently running. Anything else is logged and ignored.
+- **Hide and Quit** use `osascript` to run `app_action.js`, which calls `NSRunningApplication.hide`/`terminate`. This only happens when you tap one of them. Quit is the normal macOS quit, so apps still ask to save unsaved work.
+- **Icons** are converted from each app's `.icns` file with `sips` and cached in `~/Library/Caches/pi-dock/icons`.
+- **On the Pi**, work-safe Macs connect to a small hub on port 8766, which only accepts known ids and tokens (stored in `~/pi-dock/hub.json`, mode 600). The Pi keeps the latest app list and icons in memory only.
+- **Stored on the Mac:** `~/Library/Application Support/pi-dock/config.json` (mode 600) holds the Pi's address, the home router address, and the id and token. The log at `~/Library/Logs/pi-dock.log` holds errors and connection changes only.
+- **Limits.** Traffic to the Pi is plain HTTP on the home network, so someone on that network could see app names and the token, and could use the token to make the Pi report false app lists. They couldn't make the Mac do anything beyond switching, hiding or quitting its running apps, and only while the Mac is at home.
+
+## Full mode
+
+### Summary
 
 | | |
 | --- | --- |
@@ -14,7 +51,7 @@ This page is for anyone reviewing Pi Dock before it runs on a managed Mac. It co
 | Authentication | Shared secret token, plus an optional IP allowlist |
 | Encryption | **None.** Plain HTTP on the local network (see "Limits") |
 
-## What it reads
+### What it reads
 
 - **Open apps:** the name, bundle ID, process ID and app path of apps that have a Dock icon, plus which one is in front and whether it's hidden. This comes from `NSWorkspace`, which needs no permission.
 - **Browser tabs:** the title and URL of each open tab, and each window's active tab, in Opera and Google Chrome (all editions). This uses each browser's own scripting interface and needs the macOS **Automation** permission, which the user approves per browser.
@@ -22,7 +59,7 @@ This page is for anyone reviewing Pi Dock before it runs on a managed Mac. It co
 
 It does **not** read page contents, cookies, passwords, history, form data, files, the clipboard, keystrokes or the screen.
 
-## What it can do
+### What it can do
 
 Only these actions, each triggered by a tap on the Pi:
 
@@ -31,7 +68,7 @@ Only these actions, each triggered by a tap on the Pi:
 
 It can't run arbitrary commands, open arbitrary URLs, type text, or control any other app. The scripts it runs are the fixed files in `mac/`, and inputs are validated (bundle IDs match `^[A-Za-z0-9.\-_]+$`, window and tab IDs must be integers, and the browser must be Opera's or a Google Chrome bundle ID).
 
-## Network
+### Network
 
 - The helper serves an HTTP API on port 8765: `/api/ping`, `/api/state`, `/api/icon`, `/api/activate`, `/api/app-action`, `/api/tab-action`.
 - Every request must include the token. Requests without it get `401`.
@@ -39,7 +76,7 @@ It can't run arbitrary commands, open arbitrary URLs, type text, or control any 
 - CORS is open (`*`) so the Pi's page can call the API. The token is still required.
 - On the Pi, the dock page is served only on `127.0.0.1:8080`, which isn't reachable from the network. That local server can also switch the Pi's screen on and off and shut down or restart the Pi, for the dock's "Pi options" menu.
 
-## Stored data
+### Stored data
 
 **Mac**
 - `~/Library/Application Support/pi-dock/config.json`: token and settings, file mode 600
@@ -52,7 +89,7 @@ It can't run arbitrary commands, open arbitrary URLs, type text, or control any 
 - `/etc/sudoers.d/pi-dock`: lets the Pi's user run exactly `systemctl poweroff` and `systemctl reboot` without a password, for the dock's shut down and restart options. It's checked with `visudo` before being installed. Nothing on the Mac side can trigger it.
 - Tab titles and URLs are only held in the browser's memory to draw the screen. The page and the API responses are sent with `Cache-Control: no-store`.
 
-## Limits
+### Limits
 
 These are worth knowing:
 

@@ -120,12 +120,12 @@
   <div id="macs"></div>
   <div id="clock"></div>
   <button id="powerBtn" aria-label="Pi options">&#x23FB;</button>
-  <div id="ver" style="color:var(--muted);font-size:11px;">v1.4</div>
+  <div id="ver" style="color:var(--muted);font-size:11px;">v1.5</div>
 </header>
 <div id="banner"></div>
 <div class="label">Apps</div>
 <div id="apps"></div>
-<div class="label">Browser tabs</div>
+<div class="label" id="tabsLabel">Browser tabs</div>
 <div id="tabs"></div>
 <div id="sheet"><div class="menu"><div class="mt"></div><div class="ms"></div><div class="opts"></div>
   <button class="cancel">Cancel</button></div></div>
@@ -235,7 +235,7 @@
     if (!base) {
       var res = await connect();
       if (res === 'token') { setStatus('bad', m.name + ' rejected the dock. Re-run install.sh on that Mac.'); schedule(10000); return; }
-      if (res !== 'ok') { setStatus('bad', "Can't reach " + m.name + '. Is it awake and on the same network?'); macUnreachable(); schedule(3000); return; }
+      if (res !== 'ok') { lastJson = ''; setStatus('bad', "Can't reach " + m.name + '. Is it awake and on the same network?'); macUnreachable(); schedule(3000); return; }
     }
     try {
       var r = await fetchT(api('/api/state'));
@@ -246,6 +246,7 @@
       schedule(document.hidden ? 5000 : 1000);
     } catch (e) {
       base = null;
+      lastJson = ''; // redraw (and turn the dot green) as soon as the Mac is back
       schedule(1000);
     }
   }
@@ -293,6 +294,10 @@
     var tabs = el('tabs');
     tabs.textContent = '';
     var list = s.tabs || [];
+    var tabsOn = s.tabsEnabled !== false; // work-safe Macs share apps only
+    el('tabsLabel').style.display = tabsOn ? '' : 'none';
+    tabs.style.display = tabsOn ? '' : 'none';
+    if (!tabsOn) return;
     if (!s.chromeRunning) { tabs.appendChild(make('div', 'empty', 'No browser is open.')); return; }
     if (!list.length) { tabs.appendChild(make('div', 'empty', s.chromeError ? '' : 'No tabs open.')); return; }
 
