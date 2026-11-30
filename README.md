@@ -23,7 +23,7 @@ A Raspberry Pi touchscreen that works as a second dock for your Mac. Tap any ope
 | --- | --- | --- |
 | Shows | Apps and browser tabs | Apps only |
 | Connection | The Pi connects to the Mac (port 8765) | The Mac connects out to the Pi, only on your home network. Nothing listens on the Mac. |
-| macOS permissions | Automation for Opera/Chrome | None |
+| macOS permissions | Automation for Opera/Chrome | Local Network only |
 | Good for | Personal Macs | Work or managed Macs |
 
 Both modes can share one Pi. See [SECURITY.md](SECURITY.md) for exactly what each one does.

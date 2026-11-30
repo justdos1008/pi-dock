@@ -15,7 +15,7 @@ Pi Dock has two modes, chosen per Mac when you run `install.sh`:
 | Listens on | **Nothing.** It opens no ports. It only makes outgoing HTTP requests to the Pi. |
 | When it connects | Only while the Mac's router is the home router recorded at install (matched by its hardware address). On any other network, or on a VPN, it connects to nothing. |
 | What the Pi receives | App names, bundle IDs, which app is in front, and app icons. **No browser tabs, URLs, window titles or file names.** |
-| macOS permissions | **None.** No Automation, Accessibility, Screen Recording or Full Disk Access. |
+| macOS permissions | **Local Network** only, so it can reach the Pi (macOS asks to let Python "find devices on local networks"). No Automation, Accessibility, Screen Recording or Full Disk Access. |
 | How it reads apps | Apple's `lsappinfo` command, once a second. No osascript polling. |
 | What the Pi can make it do | Bring to front, hide, or quit an app that's already running. Nothing else is accepted. |
 | Dependencies | Python 3 standard library, plus built-in macOS tools (`lsappinfo`, `open`, `route`, `arp`, `sips`, `osascript` for Hide/Quit only) |
@@ -23,7 +23,7 @@ Pi Dock has two modes, chosen per Mac when you run `install.sh`:
 How this addresses the concerns raised about full mode:
 
 - **Open port on untrusted networks:** there is no listening port. Away from the home network the helper sends nothing and accepts nothing.
-- **Browser control through `python3`:** work-safe mode never touches a browser, so the Automation permission isn't needed and shouldn't be granted. If it was granted earlier, remove it in System Settings > Privacy & Security > Automation.
+- **Browser control through `python3`:** work-safe mode never touches a browser, so the Automation permission isn't needed and shouldn't be granted. The only permission macOS asks for is Local Network access, which lets Python make the outgoing connection to the Pi. It doesn't open a port. If it was granted earlier, remove it in System Settings > Privacy & Security > Automation.
 - **Company URLs on a personal device:** the Pi only ever receives app names and icons.
 
 Details:
