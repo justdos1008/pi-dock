@@ -147,14 +147,59 @@ def run_power(action):
     power_state["failed"] = True
 
 
-def set_screen(on):
+screen = {"want_on": True, "is_on": True, "wake_until": 0.0}
+TOUCH_WAKE_FOR = 30  # seconds a touch keeps the screen on while the Mac is away
+
+
+def power_screen(on):
     # wlopm turns the display's power off/on without removing it, so the dock
     # comes back exactly as it was
     if not shutil.which("wlopm"):
         return False
     subprocess.run(["wlopm", "--on" if on else "--off", "*"], timeout=5,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    screen["is_on"] = on
     return True
+
+
+def set_screen(on):
+    """What the dock page asks for (off when the Mac is away, on when it's back)."""
+    screen["want_on"] = on
+    if on or time.time() > screen["wake_until"]:
+        return power_screen(on)
+    return True
+
+
+def touch_wake():
+    """Wake the screen on any touch, keyboard or mouse input, even if the dock page is
+    paused. Reads the Pi's input devices directly (the desktop user is in the 'input'
+    group on Raspberry Pi OS); if it can't, the dock page's own touch handling remains."""
+    import glob
+    import select
+    devices = []
+    for path in glob.glob("/dev/input/event*"):
+        try:
+            devices.append(os.open(path, os.O_RDONLY | os.O_NONBLOCK))
+        except OSError:
+            pass
+    while True:
+        if devices:
+            ready, _, _ = select.select(devices, [], [], 2)
+            for fd in ready:
+                try:
+                    while os.read(fd, 4096):
+                        pass
+                except (BlockingIOError, OSError):
+                    pass
+            if ready and not screen["want_on"]:
+                screen["wake_until"] = time.time() + TOUCH_WAKE_FOR
+                if not screen["is_on"]:
+                    power_screen(True)
+        else:
+            time.sleep(2)
+        # Back off again once the wake time is up, if the Mac still isn't there
+        if not screen["want_on"] and screen["is_on"] and time.time() > screen["wake_until"]:
+            power_screen(False)
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -256,6 +301,7 @@ directory = sys.argv[1]
 hub_server = http.server.ThreadingHTTPServer(("0.0.0.0", HUB_PORT), HubHandler)
 hub_server.daemon_threads = True
 threading.Thread(target=hub_server.serve_forever, daemon=True).start()
+threading.Thread(target=touch_wake, daemon=True).start()
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 8080), functools.partial(Handler, directory=directory))
 server.daemon_threads = True
 server.serve_forever()

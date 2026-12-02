@@ -39,6 +39,9 @@ BROWSER="$(command -v chromium || command -v chromium-browser)"
   --kiosk \
   --ozone-platform=wayland \
   --disable-gpu \
+  --disable-background-timer-throttling \
+  --disable-renderer-backgrounding \
+  --disable-backgrounding-occluded-windows \
   --noerrdialogs \
   --disable-infobars \
   --disable-session-crashed-bubble \
