@@ -98,6 +98,15 @@ These are worth knowing:
 - **Anyone with physical access to the Pi** can switch, hide or quit apps on the Mac and close browser tabs, the same as anyone sitting at the Mac.
 - **Keep the token secret.** It lives in `config.json` on the Mac and `config.js` on the Pi. `config.js` is excluded from git by `.gitignore`.
 
+## Windows PC (full mode)
+
+The PC helper (`windows/dock_helper_win.py`) works like full mode on a Mac: it listens on port 8765, requires the same token in each request, and supports the same optional `allowed_clients` list. The differences:
+
+- **Apps** come from the Win32 API (visible top-level windows, grouped by program). Open brings a window to the front, Minimize minimizes, and Quit sends the normal window-close message, so apps still ask to save work. It acts only on programs with a window open.
+- **Tabs** come from the Pi Dock browser extension (`windows/extension`), which uses the browser's own `tabs` API. The extension only talks to the helper at `http://127.0.0.1`, using a second token, and the helper only accepts extension requests from 127.0.0.1. The browser shows the extension's permission as reading your tabs and browsing history.
+- **Stored on the PC:** `%APPDATA%\pi-dock\config.json` (tokens and settings), `windows\extension\config.js` (the extension's token, not committed to git), icons in `%LOCALAPPDATA%\pi-dock\icons`, and a Startup-folder shortcut that runs the helper with `pythonw`.
+- **Limits:** the same as full mode on a Mac. Traffic to the Pi is plain HTTP on the local network, so use it on a trusted network, set to Private in Windows.
+
 ## Turning it off
 
 ```bash

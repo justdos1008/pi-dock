@@ -1,0 +1,6 @@
+# The Pi runs the shell and Python scripts, so keep Unix line endings even when the
+# repo is cloned on Windows (Git for Windows converts to CRLF by default).
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.png binary

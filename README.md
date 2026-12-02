@@ -99,6 +99,23 @@ bash setup-ssh-key.sh
 
 This creates a login key for your Mac (if it doesn't have one), sends it to the Pi, and adds `ssh dockpi` as a shortcut.
 
+### Adding a Windows PC
+
+Works the same as a full-mode Mac: apps and Opera/Chrome tabs, with every tap and hold action. Apps come from Windows itself, and tabs come from a small Pi Dock browser extension that only talks to the helper on the same PC.
+
+1. Install Python 3 from python.org if you don't have it (tick "Add python.exe to PATH").
+2. Get the repo: `git clone https://github.com/justdos1008/pi-dock.git`, or on GitHub click **Code > Download ZIP** and unzip it.
+3. In PowerShell, from the repo folder:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File windows\install.ps1
+   ```
+   It asks for a name for the PC on the dock and the Pi's login (`user@address`), then sets up the helper and the Pi. If Windows asks whether Python may use the network, allow it on **Private networks**.
+4. Add the extension to each browser, once: open `opera://extensions` or `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and choose the repo's `windows\extension` folder.
+
+On Windows, **Hide** is called **Minimize**. The PC's network must be set to **Private** in Windows settings, or Windows blocks the Pi from reaching it.
+
+PC logs: `%APPDATA%\pi-dock\pi-dock.log`. To stop the helper starting at sign-in, delete the "Pi Dock" shortcut from `shell:startup`.
+
 ### Adding another Mac
 
 Clone the repo and run `bash install.sh` on the other Mac, pointing it at the same Pi. For a work-safe Mac, run it while that Mac is on your home network, with any VPN off. It adds itself to the dock without removing the first Mac, and a switcher appears at the top of the dock.
@@ -180,6 +197,10 @@ rm -r ~/pi-dock ~/.config/pi-dock-chromium ~/.config/autostart/pi-dock.desktop
 ```
 install.sh          Mac: asks for a mode, installs the helper, sets up the Pi, adds this Mac
 install-work-safe.sh  Mac: the work-safe part of the installer
+windows/
+  install.ps1       PC: installs the helper, prepares the extension, adds the PC to the dock
+  dock_helper_win.py  PC: apps via the Win32 API, tabs via the extension (Python standard library only)
+  extension/        Opera/Chrome extension that shares tabs with the helper on 127.0.0.1
 update-pi.sh        Mac: sends dock updates to the Pi and restarts the dock
 setup-ssh-key.sh    Mac: optional password-free login to the Pi
 mac/
@@ -194,6 +215,7 @@ pi/
   kiosk.sh          Starts the page server and Chromium in kiosk mode
   serve.py          Serves the dock page on 127.0.0.1 and switches the screen on/off
   setup-pi.sh       One-time Pi setup (autostart, screen tool)
+  restart-dock.sh   Restarts the dock (used by the update scripts)
   merge-config.py   Adds a Mac to the dock's list
   www/index.html    The dock itself
 ```

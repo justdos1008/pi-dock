@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Pi Dock",
+  "version": "1.0",
+  "description": "Shares your open tabs with the Pi Dock helper on this PC (127.0.0.1 only), and lets the dock switch, reload, duplicate and close them.",
+  "minimum_chrome_version": "116",
+  "permissions": ["tabs", "alarms"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": { "service_worker": "background.js", "type": "module" }
+}

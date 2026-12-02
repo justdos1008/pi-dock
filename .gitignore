@@ -9,3 +9,6 @@ pi/www/config.js
 .DS_Store
 ._*
 __pycache__/
+
+# Generated per PC by windows/install.ps1. Contains a token: never commit it.
+windows/extension/config.js

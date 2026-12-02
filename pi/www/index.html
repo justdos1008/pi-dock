@@ -120,7 +120,7 @@
   <div id="macs"></div>
   <div id="clock"></div>
   <button id="powerBtn" aria-label="Pi options">&#x23FB;</button>
-  <div id="ver" style="color:var(--muted);font-size:11px;">v1.6</div>
+  <div id="ver" style="color:var(--muted);font-size:11px;">v1.7</div>
 </header>
 <div id="banner"></div>
 <div class="label">Apps</div>
@@ -280,13 +280,13 @@
       longPress(b, function () {
         var items = [
           { label: 'Open', run: function () { send('/api/app-action', { bundleId: a.bundleId, action: 'open' }); } },
-          { label: 'Hide', run: function () { send('/api/app-action', { bundleId: a.bundleId, action: 'hide' }, a.name + ' hidden'); } }
+          { label: s.platform === 'windows' ? 'Minimize' : 'Hide', run: function () { send('/api/app-action', { bundleId: a.bundleId, action: 'hide' }, a.name + (s.platform === 'windows' ? ' minimized' : ' hidden')); } }
         ];
         if (a.bundleId !== 'com.apple.finder') {
           items.push({ label: 'Quit', danger: true, confirm: 'Tap again to quit',
             run: function () { send('/api/app-action', { bundleId: a.bundleId, action: 'quit' }, 'Quitting ' + a.name); } });
         }
-        openMenu(a.name, a.hidden ? 'Hidden' : (a.active ? 'In front' : 'Open'), items);
+        openMenu(a.name, a.hidden ? (s.platform === 'windows' ? 'Minimized' : 'Hidden') : (a.active ? 'In front' : 'Open'), items);
       });
       apps.appendChild(b);
     });
