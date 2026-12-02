@@ -87,8 +87,15 @@ Set-Content $Copy "@tar -C `"$Root\pi`" --exclude www/config.js -cf - . | ssh $P
 if ($LASTEXITCODE -ne 0) { Write-Host 'Copying to the Pi failed. Is the Pi on, and is the address right?'; exit 1 }
 Write-Host "Adding $Name to the dock..."
 $Entry | ssh $Pi 'python3 ~/pi-dock/merge-config.py'
-Write-Host 'Restarting the dock...'
-ssh $Pi 'bash ~/pi-dock/restart-dock.sh'
+ssh $Pi 'test -f ~/.config/autostart/pi-dock.desktop'
+$FirstSetup = $LASTEXITCODE -ne 0
+if ($FirstSetup) {
+  Write-Host 'Running first-time Pi setup (enter your Pi password again if asked)...'
+  ssh -t $Pi 'bash ~/pi-dock/setup-pi.sh'
+} else {
+  Write-Host 'Restarting the dock...'
+  ssh $Pi 'bash ~/pi-dock/restart-dock.sh'
+}
 
 Say '4/4  Add the extension to your browsers (once per browser)'
 Write-Host 'In Opera:  go to opera://extensions   In Chrome:  go to chrome://extensions'
@@ -98,3 +105,6 @@ Write-Host "       $ExtDir" -ForegroundColor Green
 Write-Host '  3. Your tabs appear on the dock within a few seconds.'
 Write-Host ''
 Write-Host "Done. $Name is on the dock with apps and tabs." -ForegroundColor Green
+if ($FirstSetup) {
+  Write-Host "Restart the Pi to start the dock:   ssh -t $Pi 'sudo reboot'" -ForegroundColor Yellow
+}
