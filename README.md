@@ -114,6 +114,12 @@ Works the same as a full-mode Mac: apps and Opera/Chrome tabs, with every tap an
 
 On Windows, **Hide** is called **Minimize**. The PC's network must be set to **Private** in Windows settings, or Windows blocks the Pi from reaching it.
 
+To update the PC later, run this from the pi-dock folder. It downloads the latest version from GitHub, keeps your settings, and restarts the helper:
+
+```
+powershell -ExecutionPolicy Bypass -File windows\update.ps1
+```
+
 PC logs: `%APPDATA%\pi-dock\pi-dock.log`. To stop the helper starting at sign-in, delete the "Pi Dock" shortcut from `shell:startup`.
 
 ### Adding another Mac
@@ -199,6 +205,7 @@ install.sh          Mac: asks for a mode, installs the helper, sets up the Pi, a
 install-work-safe.sh  Mac: the work-safe part of the installer
 windows/
   install.ps1       PC: installs the helper, prepares the extension, adds the PC to the dock
+  update.ps1        PC: updates the helper from GitHub and restarts it
   dock_helper_win.py  PC: apps via the Win32 API, tabs via the extension (Python standard library only)
   extension/        Opera/Chrome extension that shares tabs with the helper on 127.0.0.1
 update-pi.sh        Mac: sends dock updates to the Pi and restarts the dock

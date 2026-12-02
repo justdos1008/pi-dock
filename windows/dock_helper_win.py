@@ -37,6 +37,13 @@ ID_RE = re.compile(r"^[A-Za-z0-9.\-_]+$")
 TAB_ACTIONS = {"open", "reload", "close", "close-others", "close-right", "duplicate", "new-tab", "copy-url"}
 BROWSER_EXE = {"opera": "opera.exe", "chrome": "chrome.exe", "edge": "msedge.exe"}
 BROWSER_STALE = 70     # seconds without hearing from a browser's extension before its tabs are dropped
+# Tidier names for programs whose own description is long or odd (lower-case keys)
+NAME_FIXES = {
+    "opera gx internet browser": "Opera GX", "opera internet browser": "Opera",
+    "windows explorer": "File Explorer", "windows terminal host": "Terminal",
+    "steam client webhelper": "Steam", "steam client bootstrapper": "Steam",
+    "microsoft edge": "Edge",
+}
 NO_WINDOW = 0x08000000  # CREATE_NO_WINDOW: don't flash a console for helper subprocesses
 
 
@@ -94,6 +101,7 @@ class Win:
         u, k = self.user32, self.kernel32
         self.EnumProc = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
         u.EnumWindows.argtypes = [self.EnumProc, w.LPARAM]
+        u.EnumChildWindows.argtypes = [w.HWND, self.EnumProc, w.LPARAM]
         for name, args, res in [
             ("IsWindowVisible", [w.HWND], w.BOOL), ("IsIconic", [w.HWND], w.BOOL),
             ("GetWindow", [w.HWND, w.UINT], w.HWND), ("GetWindowLongW", [w.HWND, ctypes.c_int], ctypes.c_long),
@@ -102,6 +110,7 @@ class Win:
             ("GetClassNameW", [w.HWND, w.LPWSTR, ctypes.c_int], ctypes.c_int),
             ("GetWindowThreadProcessId", [w.HWND, ctypes.POINTER(w.DWORD)], w.DWORD),
             ("GetForegroundWindow", [], w.HWND), ("ShowWindow", [w.HWND, ctypes.c_int], w.BOOL),
+            ("ShowWindowAsync", [w.HWND, ctypes.c_int], w.BOOL),
             ("SetForegroundWindow", [w.HWND], w.BOOL), ("BringWindowToTop", [w.HWND], w.BOOL),
             ("PostMessageW", [w.HWND, w.UINT, w.WPARAM, w.LPARAM], w.BOOL),
             ("keybd_event", [w.BYTE, w.BYTE, w.DWORD, ctypes.c_void_p], None),
@@ -150,6 +159,28 @@ class Win:
             self.kernel32.CloseHandle(h)
         return None
 
+    def window_pid(self, hwnd):
+        pid = self.w.DWORD()
+        self.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        return pid.value
+
+    def store_app_exe(self, frame):
+        """A Microsoft Store app's window is hosted by ApplicationFrameHost.exe; the real app
+        (e.g. SystemSettings.exe) owns a child window inside it. Returns that app's exe."""
+        host_pid, found = self.window_pid(frame), []
+
+        def cb(hwnd, _):
+            pid = self.window_pid(hwnd)
+            if pid != host_pid:
+                exe = self._exe(pid)
+                if exe:
+                    found.append(exe)
+                    return False
+            return True
+
+        self.user32.EnumChildWindows(frame, self.EnumProc(cb), 0)
+        return found[0] if found else None
+
     def friendly_name(self, exe):
         """The program's own name (its FileDescription), e.g. "Google Chrome" for chrome.exe."""
         if exe in self.names:
@@ -172,6 +203,7 @@ class Win:
                                 name = desc
         except Exception:
             pass
+        name = NAME_FIXES.get(name.lower(), name)
         self.names[exe] = name
         return name
 
@@ -215,7 +247,19 @@ class Win:
         self.user32.BringWindowToTop(hwnd)
 
     def minimize(self, hwnd):
-        self.user32.ShowWindow(hwnd, 6)  # SW_MINIMIZE
+        # Same as clicking the window's own minimize button. Apps with custom title bars
+        # (Chrome, Xbox, Store apps) handle this reliably; ShowWindow is the fallback.
+        self.user32.PostMessageW(hwnd, 0x0112, 0xF020, 0)  # WM_SYSCOMMAND, SC_MINIMIZE
+        for _ in range(6):
+            time.sleep(0.05)
+            if self.user32.IsIconic(hwnd):
+                return True
+        self.user32.ShowWindowAsync(hwnd, 6)  # SW_MINIMIZE
+        time.sleep(0.15)
+        if not self.user32.IsIconic(hwnd):
+            self.user32.ShowWindowAsync(hwnd, 11)  # SW_FORCEMINIMIZE
+            time.sleep(0.15)
+        return bool(self.user32.IsIconic(hwnd))
 
     def close(self, hwnd):
         self.user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE: the normal "close window" request
@@ -246,10 +290,63 @@ def app_id_for(exe, title):
     return re.sub(r"[^A-Za-z0-9._-]", "_", base)
 
 
+def package_logo(exe):
+    """For a Microsoft Store / packaged app: the app's own logo PNG from its AppxManifest."""
+    folder = ntpath.dirname(exe)
+    for _ in range(4):
+        manifest = ntpath.join(folder, "AppxManifest.xml")
+        if os.path.exists(manifest):
+            break
+        folder = ntpath.dirname(folder)
+    else:
+        return None
+    try:
+        with open(manifest, encoding="utf-8-sig", errors="replace") as f:
+            xml = f.read()
+    except OSError:
+        return None
+    base = ntpath.basename(exe).lower()
+    logo = None
+    for m in re.finditer(r"<Application\b(.*?)</Application>", xml, re.S | re.I):
+        if re.search(r'Executable="([^"]*)"', m.group(1)) and \
+                ntpath.basename(re.search(r'Executable="([^"]*)"', m.group(1)).group(1)).lower() == base:
+            logo = re.search(r'Square44x44Logo="([^"]+)"', m.group(1))
+            break
+    logo = logo or re.search(r'Square44x44Logo="([^"]+)"', xml) or re.search(r'Square150x150Logo="([^"]+)"', xml)
+    if not logo:
+        return None
+    rel = logo.group(1).replace("/", ntpath.sep).replace("\\", ntpath.sep)
+    d = ntpath.join(folder, ntpath.dirname(rel))
+    stem, ext = ntpath.splitext(ntpath.basename(rel))
+    try:
+        names = [n for n in os.listdir(d) if n.lower().startswith(stem.lower()) and n.lower().endswith(ext.lower())]
+    except OSError:
+        return None
+
+    def score(n):
+        q = n[len(stem):].lower()
+        size = re.search(r"targetsize-(\d+)", q)
+        scale = re.search(r"scale-(\d+)", q)
+        if "contrast" in q:
+            return 99999
+        if size:  # icon-sized art; unplated = no coloured tile behind it, looks best on the dock
+            return abs(int(size.group(1)) - 64) - (50 if "unplated" in q else 0)
+        if scale:
+            return 1000 + abs(int(scale.group(1)) - 200)
+        return 2000
+    names.sort(key=score)
+    return ntpath.join(d, names[0]) if names else None
+
+
 def make_icon(app_id, exe):
-    """The program's icon as a PNG, made once with Windows PowerShell and cached."""
+    """The program's icon as a PNG, made once and cached."""
     os.makedirs(ICON_DIR, exist_ok=True)
     out = os.path.join(ICON_DIR, app_id + ".png")
+    if not os.path.exists(out):
+        logo = package_logo(exe)
+        if logo:
+            with open(logo, "rb") as src, open(out, "wb") as dst:
+                dst.write(src.read())
     if not os.path.exists(out):
         script = ("Add-Type -AssemblyName System.Drawing;"
                   "$i=[System.Drawing.Icon]::ExtractAssociatedIcon($env:PD_EXE);"
@@ -269,6 +366,8 @@ class Dock:
         self.lock = threading.Lock()
         self.apps = {}       # app id -> {"name", "exe", "hwnds": [...], "minimized": bool}
         self.browsers = {}   # "opera"/"chrome" -> {"name", "tabs", "seen", "queue", "cond"}
+        self.store_exes = {}  # Store app id -> its real exe (remembered, since a minimized
+                              # Store app can drop out of its frame window)
 
     def scan_apps(self):
         hidden = {h.lower() for h in self.cfg.get("hidden_apps", [])}
@@ -278,6 +377,10 @@ class Dock:
             aid = app_id_for(exe, title)
             if aid.startswith("uwp."):
                 name = title
+                real = self.win.store_app_exe(hwnd)
+                if real:
+                    self.store_exes[aid] = real
+                exe = self.store_exes.get(aid, exe)
             else:
                 name = self.win.friendly_name(exe)
             if name.lower() in hidden:
@@ -418,7 +521,8 @@ def make_handler(cfg, dock):
                 if url.path == "/api/icon":
                     aid = (q.get("id") or [""])[0]
                     app = dock.apps.get(aid)
-                    if not ID_RE.match(aid) or not app or aid.startswith("uwp."):
+                    if not ID_RE.match(aid) or not app or \
+                            ntpath.basename(app["exe"]).lower() == "applicationframehost.exe":
                         return self.reply(404, {"error": "no icon"})
                     return self.reply(200, make_icon(aid, app["exe"]), "image/png", "max-age=86400")
                 return self.reply(404, {"error": "not found"})
@@ -461,11 +565,13 @@ def make_handler(cfg, dock):
                     if not app:
                         return self.reply(404, {"error": "app not running"})
                     action = body.get("action", "open") if url.path == "/api/app-action" else "open"
+                    log("app", action, aid, len(app["hwnds"]), "window(s)")
                     for hwnd in (app["hwnds"] if action != "open" else app["hwnds"][:1]):
                         if action == "open":
                             dock.win.bring_to_front(hwnd)
                         elif action == "hide":
-                            dock.win.minimize(hwnd)
+                            if not dock.win.minimize(hwnd):
+                                log("minimize did not take:", aid, hwnd)
                         elif action == "quit":
                             dock.win.close(hwnd)
                         else:
