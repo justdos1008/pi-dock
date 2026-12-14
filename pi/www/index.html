@@ -120,7 +120,7 @@
   <div id="macs"></div>
   <div id="clock"></div>
   <button id="powerBtn" aria-label="Pi options">&#x23FB;</button>
-  <div id="ver" style="color:var(--muted);font-size:11px;">v1.8</div>
+  <div id="ver" style="color:var(--muted);font-size:11px;">v1.9</div>
 </header>
 <div id="banner"></div>
 <div class="label">Apps</div>
@@ -559,6 +559,10 @@
   renderMacs();
   clock();
   setInterval(clock, 10000);
+  // Tell the Pi the page is alive. If this stops (blank or frozen page), kiosk.sh restarts the dock.
+  function alive() { fetch('/alive', { method: 'POST' }).catch(function () {}); }
+  alive();
+  setInterval(alive, 10000);
   tick();
 })();
 </script>

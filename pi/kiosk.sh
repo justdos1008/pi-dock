@@ -32,6 +32,25 @@ if [ -f "$PREF" ]; then
   sed -i 's/"exited_cleanly":false/"exited_cleanly":true/; s/"exit_type":"[^"]*"/"exit_type":"Normal"/' "$PREF"
 fi
 
+# Page watchdog: the dock page checks in every 10 seconds. If it goes quiet for 60 seconds
+# (a white or frozen page, for example after Chromium's network service crashes), restart the dock.
+rm -f /tmp/pi-dock-alive
+(
+  sleep 90  # give the first start time to load
+  while sleep 15; do
+    last=$(cat /tmp/pi-dock-alive 2>/dev/null || echo 0)
+    # While the screen is off (computer asleep) leave it alone; a restart would switch the screen on
+    if command -v wlopm >/dev/null && wlopm 2>/dev/null | grep -q " off"; then continue; fi
+    if [ "$(( $(date +%s) - ${last%.*} ))" -gt 60 ]; then
+      echo "$(date '+%F %T') dock page stopped responding, restarting the dock" >>"$DIR/serve.log"
+      setsid nohup bash "$DIR/restart-dock.sh" >/dev/null 2>&1 &
+      exit 0
+    fi
+  done
+) 9>&- &
+PAGEDOG=$!
+trap 'kill $WATCHDOG $PAGEDOG 2>/dev/null; pkill -f "$DIR/serve.py"' EXIT
+
 BROWSER="$(command -v chromium || command -v chromium-browser)"
 # --disable-gpu: Chromium's GPU process crashes on some Pi 4 setups and the window never shows
 "$BROWSER" \
@@ -49,5 +68,6 @@ BROWSER="$(command -v chromium || command -v chromium-browser)"
   --overscroll-history-navigation=0 \
   --disable-pinch \
   --check-for-update-interval=31536000 \
-  --disable-features=Translate \
+  --disable-features=Translate,PushMessaging \
+  --disable-background-networking \
   "http://localhost:8080/" >"$DIR/kiosk.log" 2>&1

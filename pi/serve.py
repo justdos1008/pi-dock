@@ -23,6 +23,7 @@ import time
 from urllib.parse import parse_qs, urlparse
 
 HUB_PORT = 8766
+ALIVE_FILE = "/tmp/pi-dock-alive"   # touched by the dock page every 10s (see kiosk.sh)
 HUB_FILE = os.path.expanduser("~/pi-dock/hub.json")   # {id: {"name", "token"}}, written by merge-config.py
 ICON_DIR = os.path.expanduser("~/pi-dock/hub-icons")  # app icons from work-safe Macs, kept across restarts
 BUNDLE_RE = re.compile(r"^[A-Za-z0-9.\-_]+$")
@@ -67,7 +68,10 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the page stopped waiting for this answer; nothing to do
 
     def auth(self):
         mac_id = self.headers.get("X-Dock-Id", "")
@@ -216,7 +220,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the page stopped waiting for this answer; nothing to do
 
     def send_status(self, code, data=None):
         body = json.dumps(data or {}).encode()
@@ -224,7 +231,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the page stopped waiting for this answer; nothing to do
 
     def work_mac(self, url):
         """/mac/<id>/api/<name> -> (entry, name), for work-safe Macs."""
@@ -285,6 +295,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             power_state["failed"] = False
             threading.Thread(target=run_power, args=(action,), daemon=True).start()
             self.send_response(202)
+            self.end_headers()
+            return
+        if url.path == "/alive":
+            # The dock page checks in every 10s; kiosk.sh restarts the dock if it goes quiet
+            try:
+                with open(ALIVE_FILE, "w") as f:
+                    f.write(str(time.time()))
+            except OSError:
+                pass
+            self.send_response(204)
             self.end_headers()
             return
         if url.path != "/screen":
